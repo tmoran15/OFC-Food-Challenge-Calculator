@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IgE food challenge dose calculator</title>
+<meta name="claude:search" content="A clinician-only demo calculator for open oral food challenges in IgE-mediated food allergy. Pick one of 44 foods and an age group, and it splits the age-appropriate portion into 4 or 6 doses in household measures, grams or pieces, with approximate protein per dose. Looks like an engineering datasheet with a cobalt title strip and a dose table. Also called an OFC dosing table or food challenge portion calculator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for allergy clinic staff, exact and dense
+   IDEA a challenge-room datasheet: one food, one protocol, a dose table to prepare from
+   PICTURE the dose table itself, each dose with a cumulative bar climbing to the target
+   COLOUR white, black ink, cobalt #1240e0 title strip, pale #eef2ff zones, red for warnings
+   TYPE Space Grotesk 600 display, Inter text
+   LAYOUT laptop: settings panel left, dose table right; phone: title, table, settings */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#eef1fa);--muted:light-dark(#4f5566,#a6aec4);--cob:light-dark(#1240e0,#6f8dff);--pale:light-dark(#eef2ff,#141c38);--line:light-dark(#d4dbef,#27304f);--warn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3.5vw,44px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1200px;margin:0 auto}
+h1,h2{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em}
+.muted{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.strip{background:var(--cob);color:#fff}
+.strip h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:6px 0 8px;text-wrap:balance}
+.strip p{margin:0;max-width:70ch;color:#dfe6ff}
+.tag{display:inline-block;font-size:13px;font-weight:600;background:#fff;color:var(--cob);border-radius:4px;padding:2px 8px}
+</style>
+<header class="band strip">
+  <div class="wrap">
+    <span class="tag">Demo for clinician review. Not for patient use.</span>
+    <h1>IgE food challenge dose calculator</h1>
+    <p>Splits an age-appropriate portion from AAAAI Table V into 4 or 6 open-challenge doses.</p>
+  </div>
+</header>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.1fr);gap:28px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.out{order:-1}}
+.panel{background:var(--pale);border:1px solid var(--line);border-radius:10px;padding:18px}
+.f{margin-bottom:14px}
+label,.lbl{display:block;font-weight:600;font-size:15px;margin-bottom:5px}
+select,input{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:8px;min-height:44px;padding:8px 10px;width:100%}
+select:focus,input:focus,button:focus-visible{outline:3px solid var(--cob);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{flex:1 1 auto;margin:0;font-weight:400;border:1.5px solid var(--line);border-radius:8px;min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 10px;cursor:pointer;background:var(--bg);white-space:nowrap}
+.seg input{width:auto;min-height:0;margin:0}
+.seg label:has(input:checked){border-color:var(--cob);box-shadow:inset 0 0 0 1px var(--cob)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.row span{font-size:14px;color:var(--muted);white-space:nowrap}
+.hint{font-size:13px;color:var(--muted);margin:5px 0 0}
+#customRow[hidden]{display:none}
+button{font:inherit;font-weight:600;min-height:44px;border-radius:8px;border:1.5px solid var(--cob);background:var(--cob);color:#fff;padding:8px 14px;cursor:pointer}
+button.ghost{background:transparent;color:var(--cob)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+</style>
+<main class="band" style="padding-top:26px">
+  <div class="wrap grid">
+    <section class="panel" aria-label="Challenge settings">
+      <div class="f"><label for="food">Food</label><select id="food"></select></div>
+      <div class="f"><label for="age">Age group</label>
+        <select id="age">
+          <option value="0">4 to 11 months</option>
+          <option value="1" selected>1 to 3 years</option>
+          <option value="2">4 to 8 years</option>
+          <option value="3">9 to 18 years</option>
+          <option value="4">19 years and older</option>
+        </select></div>
+      <div class="f"><span class="lbl">Doses</span>
+        <div class="seg" role="radiogroup" aria-label="Number of doses">
+          <label><input type="radio" name="proto" value="6" checked> 6 doses</label>
+          <label><input type="radio" name="proto" value="4"> 4 doses</label>
+        </div>
+        <p class="hint">6 doses (1, 4, 10, 20, 30, 35%) for a history of severe reaction or higher likelihood of reacting. 4 doses (1/12, 1/6, 1/4, 1/2) for lower risk.</p></div>
+      <div class="f"><span class="lbl">Portion to challenge</span>
+        <div class="seg" role="radiogroup" aria-label="Portion">
+          <label><input type="radio" name="end" value="hi" checked> Upper end</label>
+          <label><input type="radio" name="end" value="lo"> Lower end</label>
+          <label><input type="radio" name="end" value="custom"> Custom</label>
+        </div>
+        <div id="customRow" hidden style="margin-top:8px"><div class="row"><input id="custom" type="number" min="0" step="any" inputmode="decimal" aria-label="Custom portion"><span id="cunit"></span></div></div>
+        <p class="hint" id="range"></p></div>
+      <div class="btns"><button id="copy" type="button">Copy dose table</button><button id="reset" class="ghost" type="button">Reset</button></div>
+      <p class="hint" id="copied" role="status"></p>
+    </section>
+
+<style>
+.out h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 4px}
+.summary{display:flex;flex-wrap:wrap;gap:10px 28px;margin:10px 0 16px}
+.summary div{white-space:nowrap}
+.summary b{display:block;font-family:"Space Grotesk",sans-serif;font-size:26px;line-height:1.1}
+.summary span{font-size:13px;color:var(--muted)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;font-weight:600;color:var(--muted);border-bottom:2px solid var(--ink);padding:6px 8px}
+td{border-bottom:1px solid var(--line);padding:9px 8px;vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.amt b{font-size:17px;white-space:nowrap}
+td.amt small{display:block;color:var(--muted);font-size:13px}
+.cum{height:8px;background:var(--pale);border-radius:4px;margin-top:6px;min-width:60px}
+.cum i{display:block;height:100%;background:var(--cob);border-radius:4px}
+.notes{font-size:14px;color:var(--muted);margin-top:12px}
+.warn{color:var(--warn);font-weight:600}
+@media(max-width:560px){table{font-size:13px}td,th{padding:7px 4px}td.amt b{font-size:15px}}
+</style>
+    <section class="out" aria-live="polite">
+      <h2 id="title"></h2>
+      <p class="muted" id="sub" style="margin:0"></p>
+      <div class="summary" id="summary"></div>
+      <div class="tbl"><table>
+        <thead><tr><th>Dose</th><th>Food to give</th><th class="n">Protein</th><th class="n">Cumulative</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+      <p class="notes" id="notes"></p>
+    </section>
+  </div>
+</main>
+
+<style>
+.ref{border-top:1px solid var(--line)}
+.ref h2{font-size:20px;margin:0 0 8px}
+.ref p,.ref li{font-size:14px;color:var(--muted);max-width:95ch}
+.ref a{color:var(--cob)}
+.ref ul{padding-left:20px;margin:0}
+</style>
+<section class="band ref">
+  <div class="wrap">
+    <h2>How the doses are built</h2>
+    <ul>
+      <li>Portions by age come from Table V of the AAAAI work group report (Bird et al. 2020), which adapted them from ChooseMyPlate.gov and HealthyChildren.org. Choose the upper or lower end where the table gives a range, or enter your own.</li>
+      <li>The 4-dose (1/12, 1/6, 1/4, 1/2) and 6-dose (1, 4, 10, 20, 30, 35%) splits follow the report's Figure 1, with doses typically 15 to 30 minutes apart. The report notes that precise measurement is rarely needed for open clinical challenges and that a scale is not routine office equipment.</li>
+      <li>Protein per dose is shown only where Table V gives protein in the same unit as the portion, and as a range where the table does. It is approximate and varies by product.</li>
+      <li>One correction to Table V: the seeds portion is shown as 1 to 2 tbsp (10 to 15 g). The table prints "10-15 g = 1-2 tsp", but 1 tbsp of sesame or sunflower seeds weighs about 9 to 11 g, so the gram amounts match tablespoons, not teaspoons.</li>
+      <li>Table V notes: challenge the least processed form the patient will eat; if a multi-ingredient food is used, the patient must tolerate the other ingredients; canned tuna and salmon are not adequate fish challenges; raw vegetables are preferred.</li>
+    </ul>
+    <p style="margin-top:12px">Source: Bird JA, et al. <a href="https://doi.org/10.1016/j.jaip.2019.09.029">Conducting an oral food challenge: an update to the 2009 Adverse Reactions to Foods Committee work group report</a>. J Allergy Clin Immunol Pract. 2020;8:75-90, Table V and Figure 1. This demo supports clinical judgment and does not replace your institution's challenge protocol. Nothing entered is saved or sent.</p>
+  </div>
+</section>
+
+<script>
+{
+/* Table V, Bird et al. 2020. u = unit of the portion: cup, tbsp, tsp (volume), oz (weight), floz (fluid), or a count word.
+   s = portion [low, high] for 4-11 mo, 1-3 y, 4-8 y, 9-18 y, 19+ y (null = not listed).
+   p = protein [low, high] grams per one unit u, only where Table V states it in that unit. src = Table V protein text. */
+const H=[1/8,1/4],Q=[1/4,1/4],Q3=[1/4,1/3],QH=[1/4,1/2],T3H=[1/3,1/2],H1=[1/2,1],O=[1,1],O2=[1,2],T2=[2,2],T23=[2,3],T34=[3,4];
+const F=[
+ ["Egg","French toast (1 egg per slice of bread)","slice",[H1,H1,O,O2,O2],[6,6],"6 g if made with 1 large egg"],
+ ["Egg","Hard-boiled or scrambled egg","egg",[H1,H1,O,O2,O2],[6,6],"6 g per large egg"],
+ ["Fish","Cooked fish","oz",[H1,O,O,T23,T34],[6,6],"6 g per oz"],
+ ["Grains","Cooked cereal (oatmeal or Cream of Wheat)","cup",[Q,Q,T3H,H1,H1],null,"5 g per 1/4 cup dry"],
+ ["Grains","Cooked pasta or rice","cup",[Q,Q,T3H,H1,H1],[6,6],"3 g per 1/2 cup"],
+ ["Grains","Infant cereal","cup",[QH,QH,null,null,null],[4,8],"1 to 2 g per 1/4 cup"],
+ ["Grains","Muffin or roll","piece",[QH,[.5,.5],H1,O,O],[4,6],"4 to 6 g per muffin or roll"],
+ ["Grains","Ready-to-eat cereal","cup",[Q3,Q3,[.5,.75],[.75,1],[.75,1]],[2,6],"2 to 6 g per cup"],
+ ["Grains","Sliced bread","slice",[QH,[.5,.5],H1,O2,T2],[2,4],"2 to 4 g per slice"],
+ ["Milk","Milk-based infant formula","floz",[[4,8],null,null,null,null],[.4,.6],"2 to 3 g per 5 oz"],
+ ["Milk","Milk","floz",[null,[4,8],[4,8],[8,8],[8,8]],[1,1],"8 g per 8 oz"],
+ ["Milk","Cottage cheese","cup",[QH,QH,H1,H1,O],null,"10 to 14 g per 4 oz"],
+ ["Milk","Hard cheese","oz",[QH,[.5,.5],O,O,[1.5,1.5]],[6,8],"6 to 8 g per oz"],
+ ["Milk","Yogurt (not Greek-style)","cup",[QH,QH,H1,H1,H1],null,"8 g per 8 oz"],
+ ["Peanut","Peanuts, whole","peanut",[null,null,[16,16],[16,16],[16,16]],[.25,.25],"2 g per about 8 peanuts"],
+ ["Peanut","Peanut butter","tbsp",[O,O2,O2,T2,T2],[3,3],"3 g per tbsp"],
+ ["Peanut","Peanut flour or peanut butter powder","tbsp",[O,O2,O2,T2,T2],[3,3],"3 g per tbsp original; 2.25 g per tbsp chocolate"],
+ ["Peanut","Peanut butter cups, full-size","candy cup",[null,O2,O2,T23,T23],[.875,.875],"0.875 g per cup"],
+ ["Shellfish","Shellfish","oz",[H1,O,O,T23,T34],[5,5],"5 g per oz"],
+ ["Soy and legumes","Soy infant formula","floz",[[4,8],null,null,null,null],[.4,.62],"2 to 3.1 g per 5 oz"],
+ ["Soy and legumes","Soy beverage","floz",[null,[4,8],[4,8],[8,8],[8,8]],[.875,.875],"7 g per 8 oz"],
+ ["Soy and legumes","Cooked beans (kidney, black, chickpeas, lentils)","cup",[H,Q,T3H,H1,O],[14,18],"7 to 9 g per 1/2 cup"],
+ ["Soy and legumes","Firm tofu","oz",[H1,O,O,T23,T34],[8/3,8/3],"8 g per 3 oz"],
+ ["Soy and legumes","Soy yogurt","cup",[QH,QH,H1,O,O],null,"5 g per 6 oz"],
+ ["Tree nut","Almonds, whole","almond",[null,null,[11,11],[11,11],[11,11]],[3/11,3/11],"3 g per 11 nuts"],
+ ["Tree nut","Almond butter","tbsp",[O,O2,O2,O2,O2],[3,3],"3 g per tbsp"],
+ ["Tree nut","Brazil nuts","nut",[null,null,[4.5,4.5],[4.5,4.5],[4.5,4.5]],[3/4.5,3/4.5],"3 g per 4.5 nuts"],
+ ["Tree nut","Cashews, whole","cashew",[null,null,[10,10],[10,10],[10,10]],[.3,.3],"3 g per 10 nuts"],
+ ["Tree nut","Coconut flour","tbsp",[O,O2,O2,T23,T23],[3,3],"3 g per tbsp"],
+ ["Tree nut","Coconut milk","floz",[null,[3,3],[3,3],[4,8],[4,8]],[1,1],"3 g per 3 oz; brands vary"],
+ ["Tree nut","Hazelnuts or hazelnut meal","tbsp",[null,null,[3,3],[3,3],[3,3]],[1,1],"3 g per 3 tbsp"],
+ ["Tree nut","Pecan halves","half",[null,null,[10,25],[25,25],[25,25]],[.12,.12],"3 g per 25 halves"],
+ ["Tree nut","Pine nuts","tbsp",[null,null,[3,3],T34,[4,4]],[3.5/3,3.5/3],"3.5 g per 3 tbsp"],
+ ["Tree nut","Pistachios, whole","pistachio",[null,null,[20,20],[20,20],[20,20]],[.15,.15],"3 g per 20 nuts"],
+ ["Tree nut","Walnut halves","half",[null,null,[10,10],[10,10],[10,10]],[.3,.3],"3 g per 10 halves"],
+ ["Seeds","Seeds (e.g., sesame, sunflower kernels)","tbsp",[null,null,O2,O2,O2],null,"none listed. Portion corrected to 1 to 2 tbsp (10 to 15 g): Table V prints \"10-15 g = 1-2 tsp\", but 1 tbsp of small seeds weighs about 9 to 11 g, so the grams match tablespoons"],
+ ["Seeds","Sunflower seed butter","tbsp",[O,O2,O2,O2,O2],[3,3],"3 g per tbsp"],
+ ["Seeds","Tahini (sesame)","tbsp",[O,O,O,O,O],[3,3],"3 g per tbsp"],
+ ["Meat","Cooked lean meat or poultry","oz",[H1,O,O,T23,T34],[6,6],"6 g per oz"],
+ ["Fruit","Raw fruit","cup",[H,Q,Q3,[1/3,1],O],null,""],
+ ["Fruit","Small apple, banana, orange or pear","fruit",[H,QH,H1,O,O],null,""],
+ ["Vegetables","Raw or cooked vegetable","cup",[H,Q,QH,H1,H1],[1,4],"0.5 to 2 g per 1/2 cup"],
+ ["Vegetables","French fries (white potato)","cup",[H,Q,QH,H1,H1],null,""],
+ ["Vegetables","Leafy raw vegetable","cup",[H,Q,H1,O2,O2],[4,6],"2 to 3 g per 1/2 cup"],
+ ["Vegetables","Small baked white or sweet potato","potato",[H,QH,O,O,O],[1,4],"1 to 4 g per potato"]
+].map((r,i)=>({id:"f"+i,g:r[0],n:r[1],u:r[2],s:r[3],p:r[4],src:r[5]}));
+const AGES=["4 to 11 months","1 to 3 years","4 to 8 years","9 to 18 years","19 years and older"];
+const PROTO={6:{f:[.01,.04,.10,.20,.30,.35],l:["1%","4%","10%","20%","30%","35%"]},4:{f:[1/12,1/6,1/4,1/2],l:["1/12","1/6","1/4","1/2"]}};
+const VOL={cup:48,tbsp:3,tsp:1};
+const UL={cup:"cup",tbsp:"tbsp",tsp:"tsp",oz:"oz",floz:"fl oz"};
+const $=id=>document.getElementById(id);
+const foodSel=$("food"),ageSel=$("age"),cust=$("custom");
+const radio=n=>document.querySelector('input[name="'+n+'"]:checked').value;
+
+const FR=[[1/8,"⅛"],[1/4,"¼"],[1/3,"⅓"],[3/8,"⅜"],[1/2,"½"],[5/8,"⅝"],[2/3,"⅔"],[3/4,"¾"],[7/8,"⅞"]];
+function nice(x){ /* number to mixed fraction text */
+  const w=Math.floor(x+1e-9),r=x-w;if(r<1/16)return String(w||0);if(r>15/16)return String(w+1);
+  const k=FR.reduce((a,b)=>Math.abs(b[0]-r)<Math.abs(a[0]-r)?b:a);return (w?w:"")+k[1];
+}
+const unitLabel=(f,x)=>VOL[f.u]||f.u==="oz"||f.u==="floz"?UL[f.u]:(x>1?f.u+(f.u.endsWith("h")?"es":f.u==="half"?"":"s"):f.u).replace("halfs","halves");
+const plural=(u,x)=>x>1&&!(x<=1)?(u==="half"?"halves":u==="peach"?u:u+"s"):u;
+function portionText(f,x){return nice(x)+" "+(VOL[f.u]||f.u==="oz"||f.u==="floz"?UL[f.u]:plural(f.u,x))}
+function rangeText(f,r){return r[0]===r[1]?portionText(f,r[0]):nice(r[0])+" to "+portionText(f,r[1])}
+
+function volText(tsp){
+  const t8=Math.round(tsp*8)/8;
+  if(t8===0)return {main:"a pinch, under ⅛ tsp",about:false};
+  if(tsp<3)return {main:nice(t8)+" tsp",about:Math.abs(t8-tsp)>0.02};
+  if(tsp>=12){const c=tsp/48,cr=Math.round(c*24)/24;const k=FR.find(v=>Math.abs(v[0]-(cr-Math.floor(cr)))<0.01);if(k||Math.abs(cr-Math.round(cr))<0.01)return {main:nice(cr)+" cup",about:Math.abs(cr-c)>0.005,alt:sigTbsp(tsp)}}
+  return {main:sigTbsp(tsp),about:false};
+}
+function sigTbsp(tsp){const q=Math.round(tsp*4)/4,T=Math.floor(q/3+1e-9),r=Math.round((q-3*T)*4)/4;return T+" tbsp"+(r?" + "+nice(r)+" tsp":"")}
+const art=u=>/^[aeiou]/.test(u)?"an ":"a ";
+function amount(f,x){
+  if(VOL[f.u]){const v=volText(x*VOL[f.u]);return {main:(v.about?"about ":"")+v.main,sub:v.alt&&v.alt!==v.main?v.alt:""}}
+  if(f.u==="oz"){const g=x*28.35;const o8=Math.round(x*8)/8;return {main:(g<10?g.toFixed(1):Math.round(g))+" g",sub:o8?"about "+nice(o8)+" oz":"well under ⅛ oz"}}
+  if(f.u==="floz"){const ml=x*29.57,t=volText(ml/4.93);return {main:(ml<10?ml.toFixed(1):Math.round(ml))+" mL",sub:(t.about?"about ":"")+t.main}}
+  if(x<1){const k=[[1/32,"1/32"],[1/24,"1/24"],[1/16,"1/16"],[1/12,"1/12"],[1/10,"1/10"],[1/8,"1/8"],[1/6,"1/6"],[1/5,"1/5"],[1/4,"1/4"],[1/3,"1/3"],[3/8,"3/8"],[1/2,"1/2"],[2/3,"2/3"],[3/4,"3/4"],[1,"1"]];
+    if(x<1/40)return {main:"a crumb, under 1/32 of "+art(f.u)+f.u,sub:x.toFixed(3)+" "+f.u};
+    const c=k.reduce((a,b)=>Math.abs(b[0]-x)<Math.abs(a[0]-x)?b:a);return {main:(Math.abs(c[0]-x)/x>0.06?"about ":"")+c[1]+" of "+art(f.u)+f.u,sub:""}}
+  const r=Math.round(x*2)/2;return {main:(Math.abs(r-x)>0.05?"about ":"")+nice(r)+" "+plural(f.u,r),sub:""};
+}
+const pfmt=(lo,hi)=>{const f=v=>v>=1000?(+(v/1000).toFixed(2))+" g":(v>=100?Math.round(v):v>=10?v.toFixed(0):v.toFixed(1))+" mg";return Math.abs(hi-lo)<lo*0.02?f(lo):f(lo).replace(/ (m?g)$/,f(lo).endsWith(" g")&&!f(hi).endsWith(" g")?" g":"")+"–"+f(hi)};
+
+const groups=[...new Set(F.map(f=>f.g))];
+function fillFoods(keep){
+  const a=+ageSel.value,list=F.filter(f=>f.s[a]);
+  foodSel.innerHTML=groups.map(g=>{const o=list.filter(f=>f.g===g);return o.length?'<optgroup label="'+g+'">'+o.map(f=>'<option value="'+f.id+'">'+f.n+'</option>').join('')+'</optgroup>':''}).join('');
+  foodSel.value=list.some(f=>f.id===keep)?keep:list[0].id;
+}
+const food=()=>F.find(f=>f.id===foodSel.value);
+function portion(){
+  const f=food(),r=f.s[+ageSel.value],e=radio("end");
+  if(e==="custom"){const v=+cust.value;return v>0?v:null}
+  return e==="lo"?r[0]:r[1];
+}
+function syncPortionUI(){
+  const f=food(),r=f.s[+ageSel.value];
+  $("range").textContent="Table V portion for "+AGES[+ageSel.value].replace(" and older","+")+": "+rangeText(f,r)+".";
+  $("customRow").hidden=radio("end")!=="custom";
+  $("cunit").textContent=VOL[f.u]||f.u==="oz"||f.u==="floz"?UL[f.u]:plural(f.u,2);
+  if(!cust.value)cust.value=r[1];
+}
+function compute(){
+  const f=food(),P=portion();if(!P)return {f,err:"Enter a custom portion above zero."};
+  const pr=PROTO[radio("proto")];let cum=0;
+  const rows=pr.f.map((x,i)=>{cum+=x;const amt=P*x;return {i:i+1,lab:pr.l[i],x,cum,amt,a:amount(f,amt),plo:f.p?amt*f.p[0]*1000:null,phi:f.p?amt*f.p[1]*1000:null}});
+  return {f,P,rows,mins:[15,30]};
+}
+function render(){
+  syncPortionUI();
+  const r=compute();$("title").textContent=food().n;
+  if(r.err){$("sub").textContent=r.err;$("summary").innerHTML="";$("rows").innerHTML="";$("notes").textContent="";return}
+  const f=r.f,n=r.rows.length;
+  $("sub").textContent=AGES[+ageSel.value]+". Portion to challenge: "+portionText(f,r.P)+".";
+  const prot=f.p?pfmt(r.P*f.p[0]*1000,r.P*f.p[1]*1000):"not listed";
+  $("summary").innerHTML='<div><b>'+n+'</b><span>doses</span></div><div><b>'+portionText(f,r.P)+'</b><span>total portion</span></div><div><b>'+prot+'</b><span>approximate protein</span></div><div><b>'+(n-1)*15+' to '+(n-1)*30+' min</b><span>dosing time, 15 to 30 min apart</span></div>';
+  $("rows").innerHTML=r.rows.map(x=>'<tr><td>'+x.i+'<small class="muted" style="display:block;font-size:13px">'+x.lab+'</small></td><td class="amt"><b>'+x.a.main+'</b>'+(x.a.sub?'<small>'+x.a.sub+'</small>':'')+'</td><td class="n">'+(x.plo!=null?pfmt(x.plo,x.phi):'—')+'</td><td class="n">'+Math.round(x.cum*100)+'%<div class="cum"><i style="width:'+x.cum*100+'%"></i></div></td></tr>').join("");
+  $("notes").innerHTML=(f.src?"Table V protein: "+f.src+". ":"")+(f.p?"":"Protein per dose is not shown because Table V does not list it in this portion's unit. ")+(/^a (pinch|crumb)/.test(r.rows[0].a.main)?'<span class="warn">The first dose is very small; a small spoonful or crumb is an acceptable approximation for an open challenge.</span>':"");
+}
+function text(){
+  const r=compute();if(r.err)return "";const f=r.f;
+  return f.n+" open OFC, "+AGES[+ageSel.value]+"\nPortion: "+portionText(f,r.P)+" ("+r.rows.length+" doses, 15 to 30 min apart)\n"+r.rows.map(x=>"Dose "+x.i+" ("+x.lab+"): "+x.a.main+(x.a.sub?" ("+x.a.sub+")":"")+(x.plo!=null?", protein "+pfmt(x.plo,x.phi):"")).join("\n");
+}
+ageSel.addEventListener("change",()=>{fillFoods(foodSel.value);cust.value="";render()});
+foodSel.addEventListener("change",()=>{cust.value="";render()});
+document.querySelectorAll('input[name="proto"],input[name="end"]').forEach(e=>e.addEventListener("change",render));
+cust.addEventListener("input",render);
+$("reset").addEventListener("click",()=>{ageSel.value="1";document.querySelector('input[name="proto"][value="6"]').checked=true;document.querySelector('input[name="end"][value="hi"]').checked=true;fillFoods("f15");cust.value="";$("copied").textContent="";render()});
+$("copy").addEventListener("click",()=>{navigator.clipboard.writeText(text()).then(()=>{$("copied").textContent="Copied."}).catch(()=>{$("copied").textContent="Copy was blocked here. Select the table to copy it."})});
+fillFoods("f15");render();
+}
+</script>
+</body>
+</html>
